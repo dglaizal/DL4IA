@@ -11,8 +11,13 @@ def dates2doys(dates: list[str]):
     '''TODO: convert a list of dates (list of str) 
     to a list of days of year.
     '''
-    raise NotImplementedError
-
+    doys = []
+    for date in dates : 
+        month = date[5:7]
+        day = date[8:]
+        doy = int(month)*30 + int(day)
+        doys.append(doy)
+    return torch.tensor(doys).long()
 
 def pad_tensor(x: torch.Tensor, l: int, pad_value=0.):
     ''' Adds padding to a tensor.
@@ -43,9 +48,9 @@ def fill_ts(ts: torch.Tensor, doys: torch.Tensor, full_doys: torch.Tensor):
 
 
 def get_params(model: torch.nn.Module):
-    '''TODO: compute the number of trainable parameters of a model.
-    '''
-    raise NotImplementedError
+    """Compute the number of trainable parameters of a model."""
+    return sum(p.numel() for p in model.parameters() if p.requires_grad)
+
 
 
 def get_flops(model, inp: Union[torch.Tensor, Tuple], with_backward=False):
@@ -117,3 +122,29 @@ def rgb_render(
         data_ready = data_ready[:, :, 0]
 
     return data_ready, out_dmin, out_dmax
+
+import torch
+
+def mean_attention(encoder, dataloader, select_class, device='cpu'):
+    all_attns = []
+    encoder.eval()
+
+    with torch.no_grad():
+        for data, doys, labels in dataloader:
+            mask = labels == select_class
+            if mask.sum() == 0:
+                continue
+
+            data, doys = data[mask].to(device), doys[mask].to(device)
+            _, attns = encoder(data, doys)  # attns is likely a list
+
+            # Convert list of attention maps to a single tensor
+            if isinstance(attns, list):
+                attns = torch.stack(attns, dim=1)  # stack along new dimension
+            all_attns.append(attns)
+
+    if len(all_attns) == 0:
+        return torch.empty(0)  # nothing selected
+    return torch.cat(all_attns, dim=0)
+
+

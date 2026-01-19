@@ -23,7 +23,7 @@ from utils.utils import get_flops, get_params
 def main(cfg):
     os.makedirs(os.path.dirname(cfg['res_dir']), exist_ok=True)
 
-    with open(os.path.join(cfg['res_dir'], 'train_config.yaml'), 'w') as file:
+    with open(os.path.join(cfg['res_dir'], 'default.yaml'), 'w') as file:
         yaml.dump(cfg, file)
 
     dataset = PixelSetData(cfg['data_folder'])
@@ -32,11 +32,15 @@ def main(cfg):
     padding = Padding(pad_value=cfg['pad_value'])
 
     train_data_loader = torch.utils.data.DataLoader(
-        ...
+        train_dataset, collate_fn=padding.pad_collate, 
+    batch_size=cfg["batch_size"], 
+    shuffle=True
     )
 
     val_data_loader = torch.utils.data.DataLoader(
-        ...
+        val_dataset,collate_fn=padding.pad_collate, 
+    batch_size=cfg["batch_size"], 
+    shuffle=True
     )
 
     encoder = Transformer(
@@ -109,10 +113,11 @@ def main(cfg):
             labels = labels.to(device)
 
             z, _ = encoder(data, doys)
-            logits = classifier(z)
+            z = z.mean(dim=1)          # temporal pooling → [B, d_model]
+            logits = classifier(z)     # [B, n_classes]
             loss = criterion(logits, labels)
-            pred = ...
-            accuracy = ...
+            pred = logits.argmax(dim=-1)
+            accuracy = (pred == labels).float().mean().item()
 
             loss.backward()
             optimizer.step()
@@ -134,10 +139,11 @@ def main(cfg):
 
             with torch.no_grad():
                 z, _ = encoder(data, doys)
-                logits = classifier(z)
+                z = z.mean(dim=1)          # temporal pooling → [B, d_model]
+                logits = classifier(z)     # [B, n_classes]
             loss = criterion(logits, labels)
-            pred = ...
-            accuracy = ...
+            pred = logits.argmax(dim=-1)
+            accuracy = (pred == labels).float().mean().item()
 
             val_loss += loss.item() / len(val_data_loader)
             val_acc += accuracy / len(val_data_loader)

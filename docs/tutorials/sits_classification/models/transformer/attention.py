@@ -73,7 +73,20 @@ class LearnableQueryMultiHeadAttention(nn.Module):
 
     def __init__(self, n_head, d_model, d_k, d_v, dropout=0.1, compute_values=True):
         super().__init__()
+        self.n_head = n_head
+        self.d_k = d_k
+        self.d_v = d_v
 
+        # No W_q !
+        self.w_ks = nn.Linear(d_model, n_head * d_k, bias=False)
+        self.w_vs = nn.Linear(d_model, n_head * d_v, bias=False)
+
+        # Learnable master query (shared across samples)
+        self.query = nn.Parameter(torch.randn(1, n_head, d_k))
+
+        self.fc = nn.Linear(n_head * d_v, d_model, bias=False)
+        self.dropout = nn.Dropout(dropout)
+        self.layer_norm = nn.LayerNorm(d_model)
     def forward(self):
         raise NotImplementedError
     

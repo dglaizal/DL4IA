@@ -110,18 +110,15 @@ class Transformer(nn.Module):
         '''TODO: implement the forward pass.
         '''
         if doys is None:
-            doys = torch.zeros((data.shape[0], data.shape[1]))
-
-        embeddings = ...
-        temporal_mask = ...
+            doys = torch.zeros((data.shape[0], data.shape[1]), dtype=torch.long, device=data.device)
+        embeddings = self.embedding(data)
+        temporal_mask = (data.sum(dim=(2,3)) != 0)
         
         if self.return_attns:
             enc_output, attns = self.encoder(embeddings, doys, temporal_mask)
         else:
             enc_output = self.encoder(embeddings, doys, temporal_mask)
             attns = None
-
-        enc_output = ...
 
         return enc_output, attns
     

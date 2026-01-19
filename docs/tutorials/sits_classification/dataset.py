@@ -96,7 +96,16 @@ class PixelSetData(Dataset):
 
 
     def __len__(self):
-        raise NotImplementedError
+        return len(self.labels)
     
     def __getitem__(self, i):
-        raise NotImplementedError
+        # load sample and doys (same for train/test)
+        sample = torch.load(os.path.join(self.folder, "data", f"sample_{i}.pt"))
+        doys = torch.load(os.path.join(self.folder, 'data', f'doy_{i}.pt'))
+
+        label = self.labels[i]
+
+        # normalize
+        sample = sample / self.quantification_value
+
+        return sample, doys, label
