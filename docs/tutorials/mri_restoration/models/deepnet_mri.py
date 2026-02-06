@@ -35,7 +35,14 @@ class DeepNetMRI(nn.Module):
         self.dc_layer = DataConsistency(noise_level)
 
     def forward(self, x, kspace, mask):
-        raise NotImplementedError
+        for cnn in self.cascaded_cnns:
+            # 1. CNN de-aliasing
+            x = cnn(x)
+
+            # 2. Data Consistency: enforce measured k-space
+            x = self.dc_layer(x, kspace, mask)
+
+        return x  # (B, 2, H, W)
 
 
 class DataConsistency(nn.Module):
@@ -48,17 +55,19 @@ class DataConsistency(nn.Module):
         self.noise_level = noise_level
 
     def forward(self, image: torch.Tensor, kspace: torch.Tensor, mask: torch.Tensor):
-        kspace = kspace.unsqueeze(0)
-        mask = mask.unsqueeze(0).long()
+        # image: (B, 2, H, W)
+        image_cplx = torch.view_as_complex(image.permute(0,2,3,1).contiguous())  # (B,H,W)
+        k_est = torch.fft.fftn(image_cplx, dim=(-2,-1))  # estimated k-space
 
-        image = ...
-        k = ...
-        out = ...
+        # Enforce data consistency: keep measured points
+        mask = mask.bool()
+        k_est[..., mask] = kspace[..., mask]
 
-        image_res = torch.fft.ifftn(out)
-        image_res = torch.view_as_real(image_res).float()
-        image_res = image_res.permute(0, 3, 1, 2)
+        # Inverse FFT back to image
+        image_res = torch.fft.ifftn(k_est, dim=(-2,-1))
+        image_res = torch.view_as_real(image_res).permute(0,3,1,2).float()
         return image_res
+
       
 
 class CNN(nn.Module):
@@ -68,12 +77,21 @@ class CNN(nn.Module):
         super(CNN, self).__init__()
         assert nd > 1, "CNN should have at least 2 layers."
         
+        # First layer: input -> nf feature maps + ReLU
         in_layer = nn.Sequential(
-            ...
+            nn.Conv2d(
+                in_channels=n_channels, 
+                out_channels=nf, 
+                kernel_size=kernel_size, 
+                padding=kernel_size//2),
+            nn.ReLU()
         )
 
         out_layer = nn.Conv2d(
-            ...
+            in_channels=nf,
+            out_channels=n_channels,
+            kernel_size=kernel_size,
+            padding=kernel_size//2
         )
 
         if nd == 2:
@@ -81,10 +99,16 @@ class CNN(nn.Module):
         else:
             int_layers = [
                 nn.Sequential(
-                    ...
+                    nn.Conv2d(in_channels=nf, out_channels=nf, kernel_size=kernel_size, padding=kernel_size//2),
+                    nn.ReLU()
                 ) for _ in range(nd - 2)
             ]
             self.layers = nn.ModuleList([in_layer] + int_layers + [out_layer])
 
     def forward(self, x):
-        raise NotImplementedError
+        residual = x
+        for layer in self.layers:
+            x = layer(x)
+        # Residual connection
+        x = x + residual
+        return x

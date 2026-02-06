@@ -1,4 +1,4 @@
-data_folder:
+data_folder: /home/damie/IODAA/DL4IA/docs/data/data_td2/exp_fig_2
 
 # Data
 kspace_shape: [320, 320]
@@ -21,4 +21,4 @@ model:
   dim_bottleneck: 64
   conv_channels: 64
 
-res_dir:
+res_dir: "/home/damie/IODAA/DL4IA/docs/tutorials/mri_restoration/configs"

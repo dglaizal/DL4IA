@@ -8,7 +8,7 @@ import torch.optim as optim
 
 import numpy as np
 import matplotlib.pyplot as plt
-
+from tqdm import tqdm
 from dataset import fastMriData, kspace_mask
 from models.automap import Automap
 from utils import get_params
@@ -27,7 +27,6 @@ def main(cfg):
         np.random.seed(cfg['seed'])
         mask = kspace_mask(cfg['kspace_shape'], acceleration_factor=cfg['acceleration_factor'])
         torch.save(mask, os.path.join(cfg['res_dir'], 'kspace_mask.pt'))
-
     train_dataset = fastMriData(cfg['data_folder'], mask=mask, mean=cfg['data_mean'], std=cfg['data_std'])
 
     train_data_loader = torch.utils.data.DataLoader(
@@ -68,14 +67,14 @@ def main(cfg):
     print("Start training...")
     for epoch in range(epochs):
         train_loss = 0
-        
+        loop = tqdm(train_data_loader, desc=f"Epoch {epoch+1}/{epochs}", leave=False)
         for image, kspace, target_image, _ in train_data_loader:
             image = image.to(device)
             kspace = kspace.to(device)
             target_image = target_image.to(device)
 
-            pred = ...
-            loss = ...
+            pred = model(kspace,mask)
+            loss = criterion(pred,target_image)
 
             loss.backward()
             optimizer.step()
@@ -83,6 +82,8 @@ def main(cfg):
 
             train_loss += loss.item() / len(train_data_loader)
 
+            loop.set_postfix(L1_loss=train_loss)
+            
         if (epoch + 1) % cfg['verbose'] == 0:
             print("Epoch {} - L1 loss: {:.4f}".format(epoch+1, train_loss))
 

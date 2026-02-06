@@ -1,8 +1,15 @@
-exp_folder:
-
+exp_folder: /home/damie/IODAA/DL4IA/docs/data/data_td2/exp_fig_3
 # Data
-kspace_shape:
-acceleration_factor:
+kspace_shape: [320, 320]
+acceleration_factor: 8
+epochs: 10000
+batch_size: 1
+lr: 1e-4
+device: cuda
+verbose: 100
+seed: 3 # for reproducibility
+restore:
+min_loss: 0.01
 
 # Model
 model:
@@ -11,4 +18,3 @@ model:
   nf: 64
   kernel_size: 3
   noise_level:
-res_dir:
