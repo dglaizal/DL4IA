@@ -58,6 +58,9 @@ class fastMriData(mriData):
     @staticmethod
     def measurement(target_kspace: torch.Tensor, mask: torch.Tensor):
         """Simulates a measurement.
+        Receive an image in the frequency domain, copies the masked part (this is the undersamplig part)
+        Bring the partially sampled k-space back into the spatial domain. 
+        It corresponds to the creation of blurred/incorrect images from correct images
         """
         obs_kspace = torch.zeros_like(target_kspace)
         obs_kspace[:,mask] = target_kspace[:,mask]
@@ -67,14 +70,23 @@ class fastMriData(mriData):
         return obs_kspace, obs_image
 
     def __getitem__(self, i):
+        """
+        Function that takes the next item in the dataset which is in the frequency domain.
+        Then it brings it back into the spatial domain. 
+        Apply the undersampling with measurement.
+        Normalize using mean and std in the space domain.
+        Apply fourrier transformation 
+        """
         target_kspace = super().__getitem__(i)
         target_image = torch.abs(torch.fft.ifftn(target_kspace))
 
         obs_kspace, obs_image = self.measurement(target_kspace=target_kspace, mask=self.mask, )
 
+        #nomalisation
         obs_image = (obs_image.float() - self.mean) / self.std
         target_image = (target_image.float() - self.mean) / self.std
 
+        #Fourrier transform. The fftshift enables the zero-frequency component tpo be centered in the frequency domain 
         obs_kspace = torch.fft.fftshift(torch.fft.fftn(obs_image))
         target_kspace = torch.fft.fftshift(torch.fft.fftn(target_image))
 
@@ -92,9 +104,9 @@ def kspace_mask(kspace_shape, acceleration_factor: int = 8):
     equals four, the fully-sampled central region includes 8% of all k-space lines; when it equals eight,
     4% of all k-space lines are included." Remaining k-space lines are, here, included uniformly at random.
     """
-    n_columns = kspace_shape[-1]
-    center = n_columns // 2
-    n_tot = n_columns // acceleration_factor
+    n_columns = kspace_shape[-1] 
+    center = n_columns // 2 #determine the center of the image 
+    n_tot = n_columns // acceleration_factor #The higher the acceleration factor the less columns we mask
     
     if acceleration_factor == 4 : 
         n_center = int(n_columns*0.08)
@@ -102,16 +114,17 @@ def kspace_mask(kspace_shape, acceleration_factor: int = 8):
         n_center = int(n_columns*0.04)
     else : 
         raise NotImplemented("Acceleration factor must be 4 or 8")
-    random_mask = np.zeros(n_columns)
+    random_mask = np.zeros(n_columns) #creation of the random mask 
+    #fixe the center of the mask to one (the most important frequence are always preserved)
     random_mask[int(center-n_center//2) : int(center + n_center//2 -1)] = 1
 
     n_high_freq = n_tot - n_center
     high_freq = np.concatenate((np.arange(0, center - n_center//2), 
                                 np.arange(center + n_center //2 -1, n_columns)
                                 ))
-    
+    #for the highest frequence, we select randomly columns to mask
     high_freq = np.random.choice(high_freq, size=n_high_freq, replace=False)
     random_mask[high_freq] = 1
     random_mask = torch.from_numpy(random_mask == 1)
-
+    #return the mask with 1 when the value should be saved and 0 otherwise 
     return random_mask

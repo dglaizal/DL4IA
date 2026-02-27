@@ -14,12 +14,15 @@ from models.automap import Automap
 from utils import get_params
 
 
+#classic dataloop in deep learning
 def main(cfg):
     os.makedirs(os.path.dirname(cfg['res_dir']), exist_ok=True)
 
+    #load the config file 
     with open(os.path.join(cfg['res_dir'], 'train_config.yaml'), 'w') as file:
         yaml.dump(cfg, file)
 
+    #laod the mask
     mask_path = os.path.join(cfg['res_dir'], 'kspace_mask.pt')
     if os.path.exists(mask_path):
         mask = torch.load(mask_path)
@@ -27,6 +30,8 @@ def main(cfg):
         np.random.seed(cfg['seed'])
         mask = kspace_mask(cfg['kspace_shape'], acceleration_factor=cfg['acceleration_factor'])
         torch.save(mask, os.path.join(cfg['res_dir'], 'kspace_mask.pt'))
+
+    #creation of the dataset
     train_dataset = fastMriData(cfg['data_folder'], mask=mask, mean=cfg['data_mean'], std=cfg['data_std'])
 
     train_data_loader = torch.utils.data.DataLoader(
@@ -36,6 +41,7 @@ def main(cfg):
     )
 
     model_cfg = cfg['model']
+    #Calculation of the input size (depending on the size of the image in the frequency domain)
     K = cfg['kspace_shape'][0]
     m = cfg['kspace_shape'][0] * (cfg['kspace_shape'][1] // cfg['acceleration_factor'] - 1)
     model = Automap(m, K, model_cfg['dim_bottleneck'], model_cfg['conv_channels'])
@@ -43,6 +49,7 @@ def main(cfg):
     params = get_params(model)
     pprint.pprint("Total number of parameters: {:.2f}M".format(params / 10**6))
 
+    #learning values
     epochs = cfg['epochs']
     lr = float(cfg['lr'])
     optimizer = optim.Adam(model.parameters(), lr=lr)
@@ -73,8 +80,8 @@ def main(cfg):
             kspace = kspace.to(device)
             target_image = target_image.to(device)
 
-            pred = model(kspace,mask)
-            loss = criterion(pred,target_image)
+            pred = model(kspace,mask) #prediction with the Automap model
+            loss = criterion(pred,target_image) #calculus of the loss by comparison with the true image 
 
             loss.backward()
             optimizer.step()
@@ -96,7 +103,8 @@ def main(cfg):
                         'model': model.state_dict(),
                         'optimizer': optimizer.state_dict()},
                         os.path.join(cfg['res_dir'], 'best_model.pth.tar'))
-            
+
+        #set minimum loss to stop the training earlier 
         if train_loss < cfg['min_loss']:
             print('Final loss: ', train_loss)
             fig, ax = plt.subplots(1, 2)
