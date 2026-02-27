@@ -52,21 +52,38 @@ class DataConsistency(nn.Module):
     """
     def __init__(self, noise_level):
         super(DataConsistency, self).__init__()
-        self.noise_level = noise_level
+        if noise_level is None:
+            self.noise_level = None
+        else:
+            self.noise_level = float(noise_level)
 
     def forward(self, image: torch.Tensor, kspace: torch.Tensor, mask: torch.Tensor):
-        # image: (B, 2, H, W)
-        image_cplx = torch.view_as_complex(image.permute(0,2,3,1).contiguous())  # (B,H,W)
-        k_est = torch.fft.fftn(image_cplx, dim=(-2,-1))  # estimated k-space
+        image_cplx = torch.view_as_complex(
+            image.permute(0,2,3,1).contiguous()
+        ) #(B,2,H,W) -> complex
 
-        # Enforce data consistency: keep measured points
+        k_est = torch.fft.fftn(image_cplx, dim=(-2,-1))
+        k_est_shift = torch.fft.fftshift(k_est, dim=(-2,-1))
+
         mask = mask.bool()
-        k_est[..., mask] = kspace[..., mask]
 
-        # Inverse FFT back to image
-        image_res = torch.fft.ifftn(k_est, dim=(-2,-1))
-        image_res = torch.view_as_real(image_res).permute(0,3,1,2).float()
-        return image_res
+        if self.noise_level is None:
+            k_dc = torch.where(mask, kspace, k_est_shift)
+        else:
+            lambda_dc = 1.0 / (self.noise_level * self.noise_level)
+            k_dc = torch.where(
+                mask,
+                (k_est_shift + lambda_dc * kspace) / (1.0 + lambda_dc),
+                k_est_shift
+            )
+
+        k_dc = torch.fft.ifftshift(k_dc, dim=(-2,-1))
+        image_res = torch.fft.ifftn(k_dc, dim=(-2,-1))
+
+        image_res = torch.view_as_real(image_res)
+        image_res = image_res.permute(0,3,1,2).contiguous().float()
+
+        return image_res #(B,2,H,W)
 
       
 
